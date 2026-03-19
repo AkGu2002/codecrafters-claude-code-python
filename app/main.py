@@ -26,12 +26,40 @@ Read = {
     }
 }
 
+Write = {
+    "type": "function",
+    "function": {
+        "name": "Write",
+        "description": "Write content to a file",
+        "parameters": {
+            "type": "object",
+            "required": ["file_path", "content"],
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "description": "The path of the file to write to"
+                },
+                "content": {
+                    "type": "string",
+                    "description": "The content to write to the file"
+                }
+            }
+        }
+    }
+}
+
 def execute_tool(function_name: str, arguments: dict) -> str:
     """Execute a tool and return the result."""
     if function_name == "Read":
         file_path = arguments["file_path"]
         with open(file_path, "r", encoding="utf-8") as f:
             return f.read()
+    elif function_name == "Write":
+        file_path = arguments["file_path"]
+        content = arguments["content"]
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(content)
+        return f"Successfully wrote to {file_path}"
     else:
         raise RuntimeError(f"unsupported tool: {function_name}")
 
@@ -54,7 +82,7 @@ def main():
         chat = client.chat.completions.create(
             model="anthropic/claude-haiku-4.5",
             messages=messages,
-            tools=[Read],
+            tools=[Read, Write],
         )
 
         if not chat.choices or len(chat.choices) == 0:
