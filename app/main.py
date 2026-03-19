@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 from openai import OpenAI
@@ -48,6 +49,24 @@ Write = {
     }
 }
 
+Bash = {
+    "type": "function",
+    "function": {
+        "name": "Bash",
+        "description": "Execute a shell command",
+        "parameters": {
+            "type": "object",
+            "required": ["command"],
+            "properties": {
+                "command": {
+                    "type": "string",
+                    "description": "The command to execute"
+                }
+            }
+        }
+    }
+}
+
 def execute_tool(function_name: str, arguments: dict) -> str:
     """Execute a tool and return the result."""
     if function_name == "Read":
@@ -60,6 +79,24 @@ def execute_tool(function_name: str, arguments: dict) -> str:
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(content)
         return f"Successfully wrote to {file_path}"
+    elif function_name == "Bash":
+        command = arguments["command"]
+        try:
+            result = subprocess.run(
+                command,
+                shell=True,
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+            output = result.stdout
+            if result.stderr:
+                output += result.stderr
+            return output or "(no output)"
+        except subprocess.TimeoutExpired:
+            return "Error: Command timed out after 30 seconds"
+        except Exception as e:
+            return f"Error executing command: {str(e)}"
     else:
         raise RuntimeError(f"unsupported tool: {function_name}")
 
@@ -82,7 +119,7 @@ def main():
         chat = client.chat.completions.create(
             model="anthropic/claude-haiku-4.5",
             messages=messages,
-            tools=[Read, Write],
+            tools=[Read, Write, Bash],
         )
 
         if not chat.choices or len(chat.choices) == 0:
