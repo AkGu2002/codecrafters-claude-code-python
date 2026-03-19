@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import sys
 
@@ -47,8 +48,26 @@ def main():
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
 
-    # TODO: Uncomment the following line to pass the first stage
-    print(chat.choices[0].message.content)
+    message = chat.choices[0].message
+    tool_calls = message.tool_calls or []
+
+    if tool_calls:
+        tool_call = tool_calls[0]
+        function_name = tool_call.function.name
+        arguments = json.loads(tool_call.function.arguments or "{}")
+
+        if function_name != "Read":
+            raise RuntimeError(f"unsupported tool: {function_name}")
+
+        file_path = arguments["file_path"]
+        with open(file_path, "r", encoding="utf-8") as f:
+            file_contents = f.read()
+
+        # Print raw file contents to stdout for the Read tool response.
+        sys.stdout.write(file_contents)
+        return
+
+    print(message.content)
 
 
 if __name__ == "__main__":
