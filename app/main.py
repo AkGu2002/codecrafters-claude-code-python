@@ -26,6 +26,16 @@ Read = {
     }
 }
 
+def execute_tool(function_name: str, arguments: dict) -> str:
+    """Execute a tool and return the result."""
+    if function_name == "Read":
+        file_path = arguments["file_path"]
+        with open(file_path, "r", encoding="utf-8") as f:
+            return f.read()
+    else:
+        raise RuntimeError(f"unsupported tool: {function_name}")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("-p", required=True)
@@ -36,38 +46,57 @@ def main():
 
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
 
-    chat = client.chat.completions.create(
-        model="anthropic/claude-haiku-4.5",
-        messages=[{"role": "user", "content": args.p}],
-        tools=[Read],
-    )
+    # Initialize conversation with user message
+    messages = [{"role": "user", "content": args.p}]
 
-    if not chat.choices or len(chat.choices) == 0:
-        raise RuntimeError("no choices in response")
+    # Agent loop
+    while True:
+        chat = client.chat.completions.create(
+            model="anthropic/claude-haiku-4.5",
+            messages=messages,
+            tools=[Read],
+        )
 
-    # You can use print statements as follows for debugging, they'll be visible when running tests.
-    print("Logs from your program will appear here!", file=sys.stderr)
+        if not chat.choices or len(chat.choices) == 0:
+            raise RuntimeError("no choices in response")
 
-    message = chat.choices[0].message
-    tool_calls = message.tool_calls or []
+        message = chat.choices[0].message
+        tool_calls = message.tool_calls or []
 
-    if tool_calls:
-        tool_call = tool_calls[0]
-        function_name = tool_call.function.name
-        arguments = json.loads(tool_call.function.arguments or "{}")
+        # If no tool calls, we're done - print the final response
+        if not tool_calls:
+            print(message.content)
+            break
 
-        if function_name != "Read":
-            raise RuntimeError(f"unsupported tool: {function_name}")
+        # Add assistant message with tool calls to conversation
+        messages.append({
+            "role": "assistant",
+            "content": message.content,
+            "tool_calls": [
+                {
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {
+                        "name": tc.function.name,
+                        "arguments": tc.function.arguments,
+                    }
+                }
+                for tc in tool_calls
+            ]
+        })
 
-        file_path = arguments["file_path"]
-        with open(file_path, "r", encoding="utf-8") as f:
-            file_contents = f.read()
+        # Execute each tool call and add results to conversation
+        for tool_call in tool_calls:
+            function_name = tool_call.function.name
+            arguments = json.loads(tool_call.function.arguments or "{}")
 
-        # Print raw file contents to stdout for the Read tool response.
-        sys.stdout.write(file_contents)
-        return
+            result = execute_tool(function_name, arguments)
 
-    print(message.content)
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": result,
+            })
 
 
 if __name__ == "__main__":
